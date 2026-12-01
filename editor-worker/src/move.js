@@ -26,16 +26,15 @@ export function planArticleMove(source, destinationFolder, entries) {
   return {source,target,oldAsset,newAsset,mappings,assetCount:assets.length,sourceSha:src.sha};
 }
 export function rewriteMovedAssetLinks(markdown,oldAsset,newAsset){
-  const pub="https://maoqb.github.io/aosp-docs/Notes/";
-  const encode=s=>s.split("/").map(v=>encodeURIComponent(v).replace(/[()]/g,c=>c==="("?"%28":"%29")).join("/");
-  // Preserve URL style (encoded/unencoded, absolute/root-relative).
-  let result=markdown;
-  for(const [oldValue,newValue] of [
-    [pub+encode(oldAsset),pub+encode(newAsset)],
-    ["/aosp-docs/Notes/"+encode(oldAsset),"/aosp-docs/Notes/"+encode(newAsset)],
-    [pub+oldAsset,pub+newAsset],
-    ["/aosp-docs/Notes/"+oldAsset,"/aosp-docs/Notes/"+newAsset],
-    [oldAsset,newAsset]
-  ]) result=result.split(oldValue).join(newValue);
-  return result;
+  const encode=path=>path.split("/").map(v=>encodeURIComponent(v)
+    .replace(/[()]/g,c=>c==="("?"%28":"%29")).join("/");
+  // A full URL contains its root-relative URL. Replacing both in successive
+  // passes can rewrite the newly inserted prefix a second time (especially
+  // when moving a note into a directory named after the note).
+  // Apply all encoded and literal path variants in a SINGLE replacement pass.
+  const mappings=new Map([[encode(oldAsset),encode(newAsset)],[oldAsset,newAsset]]);
+  const escape=value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const pattern=new RegExp([...mappings.keys()].sort((a,b)=>b.length-a.length)
+    .map(escape).join("|"),"g");
+  return markdown.replace(pattern,matched=>mappings.get(matched));
 }
