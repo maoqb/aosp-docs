@@ -44,6 +44,36 @@ async function github(token,path,method="GET",body){
   }
   return data;
 }
+// Read immutable Markdown blobs in batches. One GraphQL call can resolve many
+// SHA-addressed objects, avoiding the Workers Free plan's per-invocation
+// subrequest ceiling during rename/link-rewrite operations.
+async function githubMarkdownBlobs(token,entries){
+  const found=new Map();
+  for(let start=0;start<entries.length;start+=20){
+    const batch=entries.slice(start,start+20);
+    const fields=batch.map((entry,i)=>{
+      if(!/^[0-9a-f]{40}$/.test(entry.sha))throw Error("Invalid Git blob SHA");
+      return `b${i}: object(oid: "${entry.sha}") { ... on Blob { text isBinary } }`;
+    }).join("\n");
+    const reply=await fetch("https://api.github.com/graphql",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+token,
+        "Accept":"application/vnd.github+json","Content-Type":"application/json",
+        "User-Agent":"aosp-notes-studio"},
+      body:JSON.stringify({query:`query { repository(owner: "maoqb", name: "Notes") { ${fields} } }`})
+    });
+    const data=await reply.json().catch(()=>({}));
+    if(!reply.ok||data.errors?.length||!data.data?.repository)
+      throw Error("无法批量读取 Markdown: "+(data.errors?.[0]?.message||reply.status));
+    for(let i=0;i<batch.length;i++){
+      const blob=data.data.repository["b"+i];
+      if(!blob||blob.isBinary||typeof blob.text!=="string")
+        throw Error("无法读取 Markdown: "+batch[i].path);
+      found.set(batch[i].path,blob.text);
+    }
+  }
+  return found;
+}
 function callbackUrl(req){return new URL("/auth/callback",new URL(req.url).origin).toString();}
 async function startLogin(req,env) {
   if(!env.GITHUB_CLIENT_ID||!env.GITHUB_CLIENT_SECRET||!env.EDITOR_ORIGIN||!env.SESSIONS) return json({error:"Worker OAuth environment is not configured"},503);
@@ -146,25 +176,30 @@ async function api(req,env){
     }
     // Check and rewrite links across all Markdown articles, not just the renamed one.
     // Fetch immutable blob SHAs from the same base tree to avoid mixing revisions.
-    let linkEdits=0;
-    for(let start=0;start<markdown.length;start+=8){
-      const batch=markdown.slice(start,start+8);
-      await Promise.all(batch.map(async entry=>{
-        const obj=await github(session.token,prefix+"/git/blobs/"+entry.sha);
-        if(obj.encoding!=="base64")throw Error("无法读取 Markdown: "+entry.path);
-        const bytes=Uint8Array.from(atob(obj.content.replace(/\\s/g,"")),c=>c.charCodeAt(0));
-        const original=new TextDecoder().decode(bytes);
-        const newPath=moved.get(entry.path)?.path||entry.path;
-        const rewritten=rewriteRenameLinks(original,entry.path,newPath,plan);
-        if(rewritten===original)return;
-        const data=new TextEncoder().encode(rewritten);
-        let binary="";
-        for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));
-        const blob=await github(session.token,prefix+"/git/blobs","POST",{content:btoa(binary),encoding:"base64"});
-        changes.set(newPath,{path:newPath,mode:"100644",type:"blob",sha:blob.sha});
-        linkEdits++;
-      }));
+    // GraphQL batches read the same immutable Git blobs as the base tree.
+    // Compute all edits before writing new blobs, so we can fail safely if
+    // the number of required GitHub API calls would exceed Workers limits.
+    const originals=await githubMarkdownBlobs(session.token,markdown);
+    const edits=[];
+    for(const entry of markdown){
+      const original=originals.get(entry.path);
+      const newPath=moved.get(entry.path)?.path||entry.path;
+      const rewritten=rewriteRenameLinks(original,entry.path,newPath,plan);
+      if(rewritten!==original)edits.push({path:newPath,content:rewritten});
     }
+    // With at most 250 notes: 13 GraphQL reads + 3 base reads +
+    // 3 commit writes + 25 blob writes = 44 outbound requests.
+    if(edits.length>25)return json({error:"需要更新的引用文件过多，请拆分操作"},413);
+    for(const edit of edits){
+      const data=new TextEncoder().encode(edit.content);
+      let binary="";
+      for(let i=0;i<data.length;i+=8192)
+        binary+=String.fromCharCode(...data.subarray(i,i+8192));
+      const blob=await github(session.token,prefix+"/git/blobs","POST",{
+        content:btoa(binary),encoding:"base64"});
+      changes.set(edit.path,{path:edit.path,mode:"100644",type:"blob",sha:blob.sha});
+    }
+    const linkEdits=edits.length;
     if(changes.size>1250)return json({error:"变更文件过多，已取消重命名"},413);
     const nextTree=await github(session.token,prefix+"/git/trees","POST",{
       base_tree:commit.tree.sha,tree:[...changes.values()]
