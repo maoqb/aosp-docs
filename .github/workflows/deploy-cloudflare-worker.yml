@@ -1,6 +1,12 @@
 name: Deploy Notes Studio Cloudflare Worker
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'editor-worker/**'
+      - '.github/workflows/deploy-cloudflare-worker.yml'
   workflow_dispatch:
 
 permissions:
