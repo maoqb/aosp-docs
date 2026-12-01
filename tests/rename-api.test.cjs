@@ -26,7 +26,7 @@ function mock(entries,contents){
   if(u.pathname==="/graphql"){
    graphqlCalls++;
    const found={};
-   for(const [,index,sha] of body.query.matchAll(/b(\\d+): object\\(oid: "([a-f0-9]{40})"\\)/g))
+   for(const [,index,sha] of body.query.matchAll(/b(\d+): object\(oid: "([a-f0-9]{40})"\)/g))
      found["b"+index]={text:contents[sha]||"",isBinary:false};
    return output({data:{repository:found}});
   }
