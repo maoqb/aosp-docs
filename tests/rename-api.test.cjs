@@ -17,11 +17,19 @@ async function request(kind,source,newName,sha=SHA){
 }
 function mock(entries,contents){
  const original=global.fetch,changes=[],commits=[];
+ let graphqlCalls=0;
  let updates=0;
  global.fetch=async(url,opts={})=>{
   const u=new URL(url),p=decodeURIComponent(u.pathname.slice(prefix.length));
   const body=opts.body?JSON.parse(opts.body):{};
   const output=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json"}});
+  if(u.pathname==="/graphql"){
+   graphqlCalls++;
+   const found={};
+   for(const [,index,sha] of body.query.matchAll(/b(\\d+): object\\(oid: "([a-f0-9]{40})"\\)/g))
+     found["b"+index]={text:contents[sha]||"",isBinary:false};
+   return output({data:{repository:found}});
+  }
   if(p==="/git/ref/heads/main")return output({object:{sha:HEAD}});
   if(p==="/git/commits/"+HEAD)return output({tree:{sha:TREE}});
   if(p==="/git/trees/"+TREE)return output({tree:entries,truncated:false});
@@ -38,7 +46,7 @@ function mock(entries,contents){
   if(p==="/git/refs/heads/main"&&opts.method==="PATCH"){updates++;return output({});}
   return output({message:"Unexpected "+p},500);
  };
- return {changes,commits,get updates(){return updates;},restore(){global.fetch=original}};
+ return {changes,commits,get updates(){return updates;},get graphqlCalls(){return graphqlCalls;},restore(){global.fetch=original}};
 }
 test("rename document, assets and linked Markdown in a single Git commit",async()=>{
  const gh=mock([folder("wms/a"),blob("wms/a/old.md"),blob("wms/a/ref.md"),
@@ -60,5 +68,17 @@ test("folder rename source SHA mismatch refuses mutation",async()=>{
  try{
   const r=await request("folder","wms/a","b","9".repeat(40));
   assert.equal(r.status,409);assert.equal(gh.updates,0);assert.equal(gh.commits.length,0);
+ }finally{gh.restore();}
+});
+
+test("renaming with many Markdown notes stays below Worker subrequest budget",async()=>{
+ const entries=[folder("wms/a"),blob("wms/a/old.md")];
+ for(let i=0;i<100;i++)entries.push(blob("wms/a/extra"+i+".md"));
+ const gh=mock(entries,{[SHA]:"No links to rename."});
+ try{
+  const result=await request("article","wms/a/old.md","new");
+  assert.equal(result.status,200,JSON.stringify(result));
+  assert.equal(gh.graphqlCalls,6); // 101 notes / 20 per batch
+  assert.equal(gh.updates,1);
  }finally{gh.restore();}
 });
