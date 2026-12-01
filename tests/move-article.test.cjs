@@ -55,3 +55,27 @@ test("move dialog and API integration are present, with no DOM contract gaps",()
  assert.ok(worker.includes('force:false'));
  assert.ok(worker.includes("planArticleMove("));
 });
+
+test("move of rotation note into same-named folder rewrites URL only once",async()=>{
+ const {rewriteMovedAssetLinks}=await import("../editor-worker/src/move.js");
+ const oldAsset="wms/assets/旋转屏幕/";
+ const newAsset="wms/assets/旋转屏幕/旋转屏幕/";
+ const encode=p=>p.split("/").map(encodeURIComponent).join("/");
+ const root="https://maoqb.github.io/aosp-docs/Notes/";
+ const before=root+encode(oldAsset)+"横竖屏切换/drawio-001.svg";
+ const after=rewriteMovedAssetLinks(before,oldAsset,newAsset);
+ assert.equal(after,root+encode(newAsset)+"横竖屏切换/drawio-001.svg");
+ assert.equal((after.match(/%E6%97%8B%E8%BD%AC%E5%B1%8F%E5%B9%95/g)||[]).length,2);
+});
+test("move link rewrite handles absolute, root-relative and plain paths",async()=>{
+ const {rewriteMovedAssetLinks}=await import("../editor-worker/src/move.js");
+ const oldAsset="wms/assets/旋转屏幕/",newAsset="wms/assets/旋转屏幕/旋转屏幕/";
+ const encode=p=>p.split("/").map(encodeURIComponent).join("/");
+ for(const prefix of ["https://maoqb.github.io/aosp-docs/Notes/","/aosp-docs/Notes/",""]){
+   for(const form of [encode(oldAsset),oldAsset]){
+     const before=prefix+form+"test.svg";
+     const expected=prefix+(form===oldAsset?newAsset:encode(newAsset))+"test.svg";
+     assert.equal(rewriteMovedAssetLinks(before,oldAsset,newAsset),expected);
+   }
+ }
+});
