@@ -32,6 +32,10 @@ async function renderMermaid() {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'loose',
+    // Use SVG text instead of foreignObject HTML labels, which inherit
+    // VitePress typography and can clip mixed Chinese/English text.
+    htmlLabels: false,
+    flowchart: { htmlLabels: false, padding: 20 },
     theme: 'base',
     themeVariables: {
       primaryColor: '#e8f7ef',
@@ -40,10 +44,11 @@ async function renderMermaid() {
       lineColor: '#587064',
       secondaryColor: '#f3f7f4',
       tertiaryColor: '#ffffff',
-      fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+      fontFamily: 'Inter, Noto Sans SC, PingFang SC, Microsoft YaHei, system-ui, sans-serif',
     },
   })
-  await mermaid.run({ nodes })
+  await document.fonts.ready
+  await mermaid.run({ nodes: nodes.filter((node) => node.isConnected && !node.hasAttribute('data-processed')) })
 }
 
 function loadDrawio() {
