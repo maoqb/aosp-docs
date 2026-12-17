@@ -551,7 +551,15 @@ $("createDiagram").onclick=()=>{
 };
 $("uploadBtn").onclick=()=>$("uploadInput").click();
 $("uploadInput").onchange=e=>{const f=e.target.files?.[0];if(f)void fileUpload(f);e.target.value="";};
-$("diagramCancel").onclick=()=>{if(diagram?.saving||diagram?.state==="exporting"){alert("图表正在导出或保存，请等待结果");return;} $("diagramDialog").close();$("drawioFrame").src="about:blank";diagram=null;};
+function cancelDrawio(){
+  if(diagram?.saving||diagram?.state==="exporting"){alert("图表正在导出或保存，请等待结果");return;}
+  $("diagramDialog").close();$("drawioFrame").src="about:blank";diagram=null;
+}
+$("diagramCancel").onclick=cancelDrawio;
+$("diagramDialog").addEventListener("cancel",event=>{
+  event.preventDefault();
+  cancelDrawio();
+});
 window.addEventListener("keydown",event=>{
   if(document.querySelector("dialog[open]"))return;
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){

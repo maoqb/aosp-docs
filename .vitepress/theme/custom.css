@@ -566,3 +566,13 @@ body {
 @media(max-width:900px){.book-layout{grid-template-columns:1fr;gap:25px;padding:45px 30px 70px}.book-sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--vp-c-divider);padding:0 0 15px}.book-sidebar>strong,.book-sidebar__footer{display:none}.book-nav{flex-direction:row;overflow:auto;gap:9px;padding:14px 0 1px;scrollbar-width:thin}.book-nav button{flex:0 0 auto;border:1px solid var(--vp-c-divider);padding:8px 12px}.book-nav__title{font-size:12px}.book-volume{scroll-margin-top:calc(var(--vp-nav-height) + 20px)}}
 @media(max-width:600px){.book-cover{padding:36px 22px 26px;min-height:auto}.book-cover__edition{font-size:9px;letter-spacing:.09em}.book-cover__intro{margin:29px auto 10px}.book-cover h1{font-size:50px!important}.book-cover__subtitle{font-size:16px!important}.book-cover__desc{font-size:12px!important}.book-cover__foot{margin-top:29px}.book-layout{padding:36px 19px 60px}.book-toc__heading h2{font-size:29px!important}.book-toc__heading{align-items:start}.book-toc__total{font-size:10px;margin-top:11px}.book-toc__tools{align-items:stretch;flex-direction:column;gap:9px}.book-search{max-width:none;flex:0 0 42px}.book-toc__expand{justify-content:flex-end}.book-volume__head{gap:10px;padding:20px 0 14px}.book-volume__title{font-size:16px}.book-volume__number{font-size:10px}.book-chapters{padding:0 0 18px 10px!important}.book-chapter__name{font-size:12px}.book-chapter__leader{min-width:5px}.book-colophon{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.book-home *{scroll-behavior:auto!important}}
+
+/* Current article in the reading sidebar. */
+.VPSidebar .VPSidebarItem.is-active.is-link > .item {
+  background: var(--vp-c-brand-soft);
+  border-radius: 5px;
+  box-shadow: 0 0 0 4px var(--vp-c-brand-soft);
+}
+.VPSidebar .VPSidebarItem.is-active.is-link > .item .link > .text {
+  font-weight: 650;
+}

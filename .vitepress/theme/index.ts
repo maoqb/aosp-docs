@@ -1,8 +1,9 @@
 import DefaultTheme from 'vitepress/theme'
-import { defineComponent, h, nextTick, onMounted, watch } from 'vue'
+import { defineComponent, h, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vitepress'
 import HomeIndex from './HomeIndex.vue'
 import ProfileMenu from './ProfileMenu.vue'
+import { positionActiveSidebar } from './sidebar-position.mjs'
 import './custom.css'
 
 let drawioLoader: Promise<void> | undefined
@@ -86,11 +87,28 @@ async function enhanceDocument() {
 const Layout = defineComponent({
   setup() {
     const route = useRoute()
-    onMounted(() => void enhanceDocument())
+    let frame = 0
+    let generation = 0
+    function locateArticle() {
+      const ticket = ++generation
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        void positionActiveSidebar(document, nextTick, () => ticket === generation)
+      })
+    }
+    onMounted(() => {
+      locateArticle()
+      void enhanceDocument()
+    })
+    onUnmounted(() => {
+      ++generation
+      cancelAnimationFrame(frame)
+    })
     watch(
       () => route.path,
       async () => {
         await nextTick()
+        locateArticle()
         await enhanceDocument()
       },
     )
