@@ -576,3 +576,14 @@ body {
 .VPSidebar .VPSidebarItem.is-active.is-link > .item .link > .text {
   font-weight: 650;
 }
+
+/* Mermaid HTML labels must not inherit article paragraph spacing.
+   Keep the same metrics during Mermaid's measurement and final rendering. */
+.vp-doc .mermaid foreignObject p {
+  margin: 0 !important;
+  padding: 0;
+  line-height: 1.5;
+}
+.vp-doc .mermaid {
+  overflow-x: auto;
+}
